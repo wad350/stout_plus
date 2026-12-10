@@ -33,8 +33,14 @@ class StoutPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle setup initiated by the user."""
         errors: dict[str, str] = {}
 
+        host = None
         if user_input is not None:
-            host = _normalize_host(user_input[CONF_HOST])
+            try:
+                host = _normalize_host(user_input[CONF_HOST])
+            except vol.Invalid:
+                errors[CONF_HOST] = "cannot_connect"
+
+        if host is not None:
             await self.async_set_unique_id(host.lower())
             self._abort_if_unique_id_configured()
 
@@ -44,7 +50,7 @@ class StoutPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
             errors["base"] = "cannot_connect"
 
-        schema = vol.Schema({vol.Required(CONF_HOST): vol.All(str, _normalize_host)})
+        schema = vol.Schema({vol.Required(CONF_HOST): str})
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async def async_step_zeroconf(
@@ -113,8 +119,14 @@ class StoutPlusOptionsFlowHandler(config_entries.OptionsFlow):
         """Manage integration options."""
         errors: dict[str, str] = {}
 
+        host = None
         if user_input is not None:
-            host = _normalize_host(user_input[CONF_HOST])
+            try:
+                host = _normalize_host(user_input[CONF_HOST])
+            except vol.Invalid:
+                errors[CONF_HOST] = "cannot_connect"
+
+        if host is not None:
             api = StoutPlusApi(
                 async_get_clientsession(self.hass), host, REQUEST_TIMEOUT
             )
@@ -130,11 +142,7 @@ class StoutPlusOptionsFlowHandler(config_entries.OptionsFlow):
                 return self.async_create_entry(title="", data={})
 
         schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_HOST, default=self._config_entry.data[CONF_HOST]
-                ): vol.All(str, _normalize_host)
-            }
+            {vol.Required(CONF_HOST, default=self._config_entry.data[CONF_HOST]): str}
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
 

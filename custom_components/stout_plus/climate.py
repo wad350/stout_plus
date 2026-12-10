@@ -24,7 +24,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up climate entities."""
-    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]["main"]
     async_add_entities(
         (
             BoilerClimateEntity(coordinator, entry.entry_id),
@@ -44,7 +44,6 @@ class StoutPlusClimateEntity(StoutPlusEntity, ClimateEntity):
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes: ClassVar[list[HVACMode]] = [HVACMode.HEAT, HVACMode.OFF]
     _attr_target_temperature_step = 0.1
-    _endpoint = "main"
 
     # Before HA 2026.11 ClimateEntity reads the temperatures in the native unit
     # through the original property names. Only expose those overrides there.
@@ -77,22 +76,22 @@ class BoilerClimateEntity(StoutPlusClimateEntity):
     _attr_max_temp = 40.0
 
     def __init__(self, coordinator: StoutPlusCoordinator, entry_id: str) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_boiler_climate"
 
     @property
     def native_current_temperature(self) -> float | None:
-        return _as_float(self.coordinator.data["main"].get("ActValTempCarrier"))
+        return _as_float(self.coordinator.data.get("ActValTempCarrier"))
 
     @property
     def native_target_temperature(self) -> float | None:
-        return _as_float(self.coordinator.data["main"].get("SetTempCarrier"))
+        return _as_float(self.coordinator.data.get("SetTempCarrier"))
 
     @property
     def hvac_mode(self) -> HVACMode:
         return (
             HVACMode.HEAT
-            if _as_int(self.coordinator.data["main"].get("setMode")) == 0
+            if _as_int(self.coordinator.data.get("setMode")) == 0
             else HVACMode.OFF
         )
 
@@ -113,22 +112,22 @@ class RoomClimateEntity(StoutPlusClimateEntity):
     _attr_max_temp = 28.0
 
     def __init__(self, coordinator: StoutPlusCoordinator, entry_id: str) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_room_climate"
 
     @property
     def native_current_temperature(self) -> float | None:
-        return _as_float(self.coordinator.data["main"].get("TempInRoom"))
+        return _as_float(self.coordinator.data.get("TempInRoom"))
 
     @property
     def native_target_temperature(self) -> float | None:
-        return _as_float(self.coordinator.data["main"].get("setTempRoomMode"))
+        return _as_float(self.coordinator.data.get("setTempRoomMode"))
 
     @property
     def hvac_mode(self) -> HVACMode:
         return (
             HVACMode.HEAT
-            if _as_int(self.coordinator.data["main"].get("setMode")) == 2
+            if _as_int(self.coordinator.data.get("setMode")) == 2
             else HVACMode.OFF
         )
 

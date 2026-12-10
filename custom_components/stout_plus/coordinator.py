@@ -1,61 +1,49 @@
-"""Data coordinator for the Stout Plus integration."""
+"""Independently refresh each boiler endpoint through the shared HTTP client."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import StoutPlusApi, StoutPlusApiError
-from .const import DOMAIN, UPDATE_INTERVAL
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
 
 class StoutPlusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Fetch all boiler endpoints once per update cycle."""
+    """Poll one endpoint so a control's readback does not refresh other pages."""
+
+    device_info: DeviceInfo
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, api: StoutPlusApi
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        api: StoutPlusApi,
+        endpoint: str,
+        interval: timedelta,
     ) -> None:
-        """Initialize the coordinator."""
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
-            name=DOMAIN,
-            update_interval=UPDATE_INTERVAL,
+            name=f"{DOMAIN} {endpoint}",
+            update_interval=interval,
             always_update=False,
         )
         self.api = api
+        self.endpoint = endpoint
+        self.data = {}
 
     async def _async_update_data(self) -> dict[str, Any]:
-        endpoint_names = ("main", "other", "additional")
-        results = await asyncio.gather(
-            self.api.async_get("main_params"),
-            self.api.async_get("other_params"),
-            self.api.async_get("additional_params"),
-            return_exceptions=True,
-        )
-
-        data: dict[str, Any] = {"_available": set()}
-        errors: list[StoutPlusApiError] = []
-        for name, result in zip(endpoint_names, results, strict=True):
-            if isinstance(result, StoutPlusApiError):
-                data[name] = {}
-                errors.append(result)
-            else:
-                data[name] = result
-                data["_available"].add(name)
-
-        if len(errors) == len(endpoint_names):
-            raise UpdateFailed(f"Error communicating with boiler: {errors[0]}")
-        return data
-
-    def endpoint_available(self, endpoint: str) -> bool:
-        """Return whether an endpoint succeeded in the latest update."""
-        return endpoint in self.data.get("_available", set())
+        try:
+            return await self.api.async_get(f"{self.endpoint}_params")
+        except StoutPlusApiError as err:
+            raise UpdateFailed(str(err)) from err

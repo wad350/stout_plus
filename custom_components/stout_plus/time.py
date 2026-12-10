@@ -61,7 +61,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up time entities."""
-    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]["other"]
     async_add_entities(
         StoutPlusTime(coordinator, entry.entry_id, description)
         for description in TIME_ENTITIES
@@ -72,7 +72,6 @@ class StoutPlusTime(StoutPlusEntity, TimeEntity):
     """A day/night schedule boundary."""
 
     entity_description: StoutPlusTimeDescription
-    _endpoint = "other"
 
     def __init__(
         self,
@@ -80,13 +79,13 @@ class StoutPlusTime(StoutPlusEntity, TimeEntity):
         entry_id: str,
         description: StoutPlusTimeDescription,
     ) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self.entity_description = description
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{description.key}"
 
     @property
     def native_value(self) -> time | None:
-        value = self.coordinator.data["other"].get(self.entity_description.source_key)
+        value = self.coordinator.data.get(self.entity_description.source_key)
         try:
             if self.entity_description.hour_only:
                 return time(hour=int(value))

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+from homeassistant.components import climate
+from homeassistant.const import UnitOfTemperature
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.translation import async_get_translations
@@ -92,7 +94,7 @@ ADDITIONAL = {
 }
 
 
-async def test_setup_all_platforms(hass, enable_custom_integrations) -> None:
+async def test_setup_all_platforms(hass, enable_custom_integrations, caplog) -> None:
     """Set up every entity platform from a real boiler response sample."""
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -155,15 +157,37 @@ async def test_setup_all_platforms(hass, enable_custom_integrations) -> None:
             is EntityCategory.DIAGNOSTIC
         )
 
-        await hass.services.async_call(
-            "climate",
-            "set_temperature",
-            {
-                "entity_id": by_unique_id[f"{DOMAIN}_{entry.entry_id}_boiler_climate"],
-                "temperature": 31.0,
-            },
-            blocking=True,
-        )
+        for key, current, target, requested, endpoint in (
+            ("boiler_climate", 24.7, 30.0, 31.0, "change_crrtrg"),
+            ("room_climate", 27.3, 24.3, 23.5, "change_rmtrg"),
+        ):
+            entity_id = by_unique_id[f"{DOMAIN}_{entry.entry_id}_{key}"]
+            entity = hass.data[climate.DATA_COMPONENT].get_entity(entity_id)
+            assert entity is not None
+            assert entity.native_current_temperature == current
+            assert entity.native_target_temperature == target
+            if hasattr(climate.ClimateEntity, "native_temperature_unit"):
+                assert entity.native_temperature_unit == UnitOfTemperature.CELSIUS
+            else:
+                assert entity.temperature_unit == UnitOfTemperature.CELSIUS
+            state = hass.states.get(entity_id)
+            assert state is not None
+            assert state.attributes["current_temperature"] == current
+            assert state.attributes["temperature"] == target
+            await hass.services.async_call(
+                "climate",
+                "set_temperature",
+                {"entity_id": entity_id, "temperature": requested},
+                blocking=True,
+            )
+            post_text.assert_awaited_with(endpoint, f"[{requested}]")
+
+        assert not [
+            record.getMessage()
+            for record in caplog.records
+            if "custom_components.stout_plus.climate" in record.getMessage()
+            and "deprecated" in record.getMessage()
+        ]
         await hass.services.async_call(
             "select",
             "select_option",
@@ -211,7 +235,6 @@ async def test_setup_all_platforms(hass, enable_custom_integrations) -> None:
             blocking=True,
         )
 
-        post_text.assert_any_await("change_crrtrg", "[31.0]")
         post_text.assert_any_await("switch_mode", "[0]")
         post_text.assert_any_await("switch_dhw", "[0]")
         post_text.assert_any_await("change_gist", "[0.5]")
