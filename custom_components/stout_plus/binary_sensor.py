@@ -112,9 +112,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up binary sensor entities."""
-    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinators: dict[str, StoutPlusCoordinator] = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        StoutPlusBinarySensor(coordinator, entry.entry_id, description)
+        StoutPlusBinarySensor(
+            coordinators[description.endpoint], entry.entry_id, description
+        )
         for description in BINARY_SENSORS
     )
 
@@ -130,16 +132,13 @@ class StoutPlusBinarySensor(StoutPlusEntity, BinarySensorEntity):
         entry_id: str,
         description: StoutPlusBinarySensorDescription,
     ) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self.entity_description = description
-        self._endpoint = description.endpoint
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{description.key}"
 
     @property
     def is_on(self) -> bool | None:
-        raw_value: Any = self.coordinator.data[self.entity_description.endpoint].get(
-            self.entity_description.source_key
-        )
+        raw_value: Any = self.coordinator.data.get(self.entity_description.source_key)
         if raw_value is None:
             return None
 
@@ -154,6 +153,6 @@ class StoutPlusBinarySensor(StoutPlusEntity, BinarySensorEntity):
             except (TypeError, ValueError):
                 return None
             return bool(status & 0x1) if status & 0x2 else None
-        main = self.coordinator.data["main"]
+        main = self.coordinator.data
         error_lists = f"{main.get('Err_Lst', '')} {main.get('Err_Rel_Lst', '')}".strip()
         return bool(error_lists) or "без ошибок" not in value.lower()

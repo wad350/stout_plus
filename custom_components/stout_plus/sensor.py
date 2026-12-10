@@ -56,8 +56,8 @@ SENSORS: tuple[StoutPlusSensorDescription, ...] = (
     StoutPlusSensorDescription(
         key="room_temp",
         translation_key="room_temp",
-        endpoint="additional",
-        source_key="SensTemp0",
+        endpoint="main",
+        source_key="TempInRoom",
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
@@ -301,9 +301,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up sensor entities."""
-    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinators: dict[str, StoutPlusCoordinator] = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        StoutPlusSensor(coordinator, entry.entry_id, description)
+        StoutPlusSensor(coordinators[description.endpoint], entry.entry_id, description)
         for description in SENSORS
     )
 
@@ -319,16 +319,13 @@ class StoutPlusSensor(StoutPlusEntity, SensorEntity):
         entry_id: str,
         description: StoutPlusSensorDescription,
     ) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self.entity_description = description
-        self._endpoint = description.endpoint
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{description.key}"
 
     @property
     def native_value(self) -> float | str | None:
-        raw_value: Any = self.coordinator.data[self.entity_description.endpoint].get(
-            self.entity_description.source_key
-        )
+        raw_value: Any = self.coordinator.data.get(self.entity_description.source_key)
         if raw_value is None:
             return None
 

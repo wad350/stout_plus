@@ -187,22 +187,24 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up select entities."""
-    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinators: dict[str, StoutPlusCoordinator] = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
         [
             *(
-                StoutPlusPowerSelect(coordinator, entry.entry_id, description)
+                StoutPlusPowerSelect(coordinators["other"], entry.entry_id, description)
                 for description in SELECTS
             ),
             *(
-                StoutPlusIndexSelect(coordinator, entry.entry_id, description)
+                StoutPlusIndexSelect(
+                    coordinators[description.endpoint], entry.entry_id, description
+                )
                 for description in INDEX_SELECTS
             ),
             *(
-                StoutPlusFormSelect(coordinator, entry.entry_id, description)
+                StoutPlusFormSelect(coordinators["other"], entry.entry_id, description)
                 for description in FORM_SELECTS
             ),
-            StoutPlusDhwPowerSelect(coordinator, entry.entry_id),
+            StoutPlusDhwPowerSelect(coordinators["main"], entry.entry_id),
         ]
     )
 
@@ -211,7 +213,6 @@ class StoutPlusPowerSelect(StoutPlusEntity, SelectEntity):
     """Select the maximum boiler power in kW."""
 
     _attr_options = POWER_OPTIONS
-    _endpoint = "other"
     entity_description: StoutPlusSelectDescription
 
     def __init__(
@@ -220,16 +221,14 @@ class StoutPlusPowerSelect(StoutPlusEntity, SelectEntity):
         entry_id: str,
         description: StoutPlusSelectDescription,
     ) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self.entity_description = description
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{description.key}"
 
     @property
     def current_option(self) -> str | None:
         try:
-            stages = int(
-                self.coordinator.data["other"][self.entity_description.source_key]
-            )
+            stages = int(self.coordinator.data[self.entity_description.source_key])
         except (KeyError, TypeError, ValueError):
             return None
         option = f"{stages * 1.5:.1f}"
@@ -264,20 +263,15 @@ class StoutPlusIndexSelect(StoutPlusEntity, SelectEntity):
         entry_id: str,
         description: StoutPlusIndexSelectDescription,
     ) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self.entity_description = description
-        self._endpoint = description.endpoint
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{description.key}"
         self._attr_options = list(description.options)
 
     @property
     def current_option(self) -> str | None:
         try:
-            index = int(
-                self.coordinator.data[self.entity_description.endpoint][
-                    self.entity_description.source_key
-                ]
-            )
+            index = int(self.coordinator.data[self.entity_description.source_key])
             return self.options[index]
         except (IndexError, KeyError, TypeError, ValueError):
             return None
@@ -298,18 +292,17 @@ class StoutPlusDhwPowerSelect(StoutPlusEntity, SelectEntity):
 
     _attr_translation_key = "dhw_power"
     _attr_icon = "mdi:water-boiler"
-    _endpoint = "main"
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: StoutPlusCoordinator, entry_id: str) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_dhw_power"
 
     @property
     def options(self) -> list[str]:
         try:
-            stages = int(self.coordinator.data["main"]["PowerLevels_str"])
-            full_power = float(self.coordinator.data["main"]["FullPwr_str"])
+            stages = int(self.coordinator.data["PowerLevels_str"])
+            full_power = float(self.coordinator.data["FullPwr_str"])
         except (KeyError, TypeError, ValueError):
             return []
         return [f"{full_power / stages * index:.1f}" for index in range(1, stages + 1)]
@@ -317,7 +310,7 @@ class StoutPlusDhwPowerSelect(StoutPlusEntity, SelectEntity):
     @property
     def current_option(self) -> str | None:
         try:
-            level = int(self.coordinator.data["main"]["DHWLevel"])
+            level = int(self.coordinator.data["DHWLevel"])
             return self.options[level - 1]
         except (IndexError, KeyError, TypeError, ValueError):
             return None
@@ -337,7 +330,6 @@ class StoutPlusFormSelect(StoutPlusEntity, SelectEntity):
     """Select a form-backed boiler option."""
 
     entity_description: StoutPlusFormSelectDescription
-    _endpoint = "other"
 
     def __init__(
         self,
@@ -345,7 +337,7 @@ class StoutPlusFormSelect(StoutPlusEntity, SelectEntity):
         entry_id: str,
         description: StoutPlusFormSelectDescription,
     ) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self.entity_description = description
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{description.key}"
         self._attr_options = list(description.options)
@@ -353,9 +345,7 @@ class StoutPlusFormSelect(StoutPlusEntity, SelectEntity):
     @property
     def current_option(self) -> str | None:
         try:
-            index = int(
-                self.coordinator.data["other"][self.entity_description.source_key]
-            )
+            index = int(self.coordinator.data[self.entity_description.source_key])
             if self.entity_description.index_mask is not None:
                 index &= self.entity_description.index_mask
             return self.options[index]

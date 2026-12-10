@@ -65,9 +65,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up number entities."""
-    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinators: dict[str, StoutPlusCoordinator] = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        StoutPlusNumber(coordinator, entry.entry_id, description)
+        StoutPlusNumber(coordinators[description.endpoint], entry.entry_id, description)
         for description in NUMBERS
     )
 
@@ -83,16 +83,13 @@ class StoutPlusNumber(StoutPlusEntity, NumberEntity):
         entry_id: str,
         description: StoutPlusNumberDescription,
     ) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self.entity_description = description
-        self._endpoint = description.endpoint
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{description.key}"
 
     @property
     def native_value(self) -> float | None:
-        raw_value: Any = self.coordinator.data[self.entity_description.endpoint].get(
-            self.entity_description.source_key
-        )
+        raw_value: Any = self.coordinator.data.get(self.entity_description.source_key)
         match = re.search(r"-?\d+(?:[.,]\d+)?", str(raw_value or ""))
         return float(match.group(0).replace(",", ".")) if match else None
 

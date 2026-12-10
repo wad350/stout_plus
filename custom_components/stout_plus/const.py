@@ -7,4 +7,8 @@ PLATFORMS = ["binary_sensor", "climate", "number", "sensor", "select", "switch",
 
 DEFAULT_NAME = "Stout Plus"
 REQUEST_TIMEOUT = 10
-UPDATE_INTERVAL = timedelta(seconds=10)
+POLL_INTERVALS = {
+    "main": timedelta(seconds=45),
+    "other": timedelta(seconds=60),
+    "additional": timedelta(seconds=120),
+}

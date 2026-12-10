@@ -21,11 +21,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up switch entities."""
-    coordinator: StoutPlusCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinators: dict[str, StoutPlusCoordinator] = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
         (
-            StoutPlusDhwSwitch(coordinator, entry.entry_id),
-            StoutPlusAntiLegionellaSwitch(coordinator, entry.entry_id),
+            StoutPlusDhwSwitch(coordinators["main"], entry.entry_id),
+            StoutPlusAntiLegionellaSwitch(coordinators["other"], entry.entry_id),
         )
     )
 
@@ -56,16 +56,15 @@ class StoutPlusDhwSwitch(StoutPlusSwitch):
 
     _attr_translation_key = "domestic_hot_water"
     _attr_icon = "mdi:water-boiler"
-    _endpoint = "main"
 
     def __init__(self, coordinator: StoutPlusCoordinator, entry_id: str) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_dhw"
 
     @property
     def is_on(self) -> bool | None:
         try:
-            return bool(int(self.coordinator.data["main"]["settedDHWmode"]))
+            return bool(int(self.coordinator.data["settedDHWmode"]))
         except (KeyError, TypeError, ValueError):
             return None
 
@@ -78,17 +77,16 @@ class StoutPlusAntiLegionellaSwitch(StoutPlusSwitch):
 
     _attr_translation_key = "anti_legionella"
     _attr_icon = "mdi:bacteria-outline"
-    _endpoint = "other"
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: StoutPlusCoordinator, entry_id: str) -> None:
-        super().__init__(coordinator, entry_id)
+        super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_anti_legionella"
 
     @property
     def is_on(self) -> bool | None:
         try:
-            return bool(int(self.coordinator.data["other"]["Antil_trn"]))
+            return bool(int(self.coordinator.data["Antil_trn"]))
         except (KeyError, TypeError, ValueError):
             return None
 
