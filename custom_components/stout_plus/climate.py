@@ -41,10 +41,23 @@ class StoutPlusClimateEntity(StoutPlusEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_ON
         | ClimateEntityFeature.TURN_OFF
     )
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes: ClassVar[list[HVACMode]] = [HVACMode.HEAT, HVACMode.OFF]
     _attr_target_temperature_step = 0.1
     _endpoint = "main"
+
+    # Before HA 2026.11 ClimateEntity reads the temperatures in the native unit
+    # through the original property names. Only expose those overrides there.
+    if not hasattr(ClimateEntity, "native_current_temperature"):
+        _attr_temperature_unit = _attr_native_temperature_unit
+
+        @property
+        def current_temperature(self) -> float | None:
+            return self.native_current_temperature
+
+        @property
+        def target_temperature(self) -> float | None:
+            return self.native_target_temperature
 
     async def _async_post(self, endpoint: str, value: str) -> None:
         try:
@@ -68,11 +81,11 @@ class BoilerClimateEntity(StoutPlusClimateEntity):
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_boiler_climate"
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return _as_float(self.coordinator.data["main"].get("ActValTempCarrier"))
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         return _as_float(self.coordinator.data["main"].get("SetTempCarrier"))
 
     @property
@@ -104,11 +117,11 @@ class RoomClimateEntity(StoutPlusClimateEntity):
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_room_climate"
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return _as_float(self.coordinator.data["main"].get("TempInRoom"))
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         return _as_float(self.coordinator.data["main"].get("setTempRoomMode"))
 
     @property
